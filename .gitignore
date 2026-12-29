@@ -15,6 +15,14 @@ models/*
 results/**/server.log
 results/**/*testset_cylab*/predictions.jsonl
 
+# ---- Watcher logs, state and demo recordings (contain local data) ----
+app/data/
+
+# ---- Built program ----
+/dist/
+/build/
+.venv-build/
+
 # ---- Claude / AI assistant files ----
 .claude/
 CLAUDE.md

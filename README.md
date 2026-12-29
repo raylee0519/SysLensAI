@@ -1,11 +1,10 @@
-# detect_ai
+# SysLens AI
 
 A local AI that watches Windows autostart entries (Run keys, services, scheduled tasks) and explains
 each change to the user. Everything runs on the PC; no data leaves it.
 
-This repository currently contains the first part of the project: **finding out which small language
-model can do this job**, by testing security-specialized and general models on real Windows logs, at two
-compression levels (Q8 and Q4). The Windows program is the next step.
+The repository has two parts: a **comparison of small language models** for this job, security-specialized and
+general, on real Windows logs at two compression levels (Q8 and Q4), and the **[watcher](app/README.md)** that uses the result.
 
 ## Results
 
@@ -42,6 +41,7 @@ Full results, setup and limitations: [results/README.md](results/README.md)
 | Folder | Content |
 |---|---|
 | [`dataset/`](dataset/README.md) | Evaluation dataset built from public Sysmon logs, and the code that builds it |
+| [`app/`](app/README.md) | The watcher: live on Windows, or on a recorded log on any system |
 | `eval/` | Download, quantization and evaluation scripts, and the prompt for each model |
 | [`results/`](results/README.md) | Metrics and model answers |
 | `models/manifest.json` | Exact source, version and SHA-256 of every model file (weights are not included) |
