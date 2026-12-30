@@ -85,6 +85,19 @@ Over both datasets, 68 false positives were corrected and 20 new ones appeared. 
 chance: 5 newly detected and 6 newly missed, 4 of them simulations that start Calculator. We did not test why the false
 positives fell, and the other models were not run with this input.
 
+## Saved instructions
+
+The model's state after reading the instructions is saved and reused (`--saved`, folders ending in `__saved`). 1,021 of the
+1,022 verdicts were the same as with the shorter input alone.
+
+| Mean of 10 cases | Original | Shorter input | + saved instructions |
+|---|---:|---:|---:|
+| Total (s) | 19.9 | 17.1 | 12.0 |
+| Prefill (s) | 14.9 | 11.5 | 6.6 |
+| Decoding (s) | 5.0 | 5.6 | 5.3 |
+
+Accuracy was measured on a Mac (M5 Pro, GPU), speed on a Windows laptop (CPU).
+
 ## Limitations
 
 - The public dataset has only 32 attacks, so one case is about 3 percentage points.
@@ -92,6 +105,5 @@ positives fell, and the other models were not run with this input.
   *Disguised*. Only attacks with such names have a disguised copy, so the two columns cover different cases.
 - 39 of the 147 attacks are simulations that start a harmless program such as Calculator or Notepad.
 - Each model was tested with one prompt. Another prompt could change the numbers.
-- Speed and memory are from a Mac GPU and will differ on a Windows PC.
 
 A 20-case trial run made before this evaluation is in [`test_20/`](test_20/README.md).

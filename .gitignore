@@ -23,10 +23,6 @@ app/data/
 /build/
 .venv-build/
 
-# ---- Claude / AI assistant files ----
-.claude/
-CLAUDE.md
-CLAUDE.local.md
 
 # ---- Python / OS ----
 __pycache__/

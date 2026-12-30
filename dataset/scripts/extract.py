@@ -15,7 +15,7 @@ import sys
 
 from evtx import PyEvtxParser
 
-HOME = "/home/claude"
+HOME = os.environ.get("RAW_LOGS", ".")  # folder with the downloaded logs
 RUN_RX = re.compile(r"\\currentversion\\(run|runonce|runonceex|policies\\explorer\\run)(\\|$)", re.I)
 SVC_RX = re.compile(r"\\system\\(currentcontrolset|controlset\d+)\\services\\[^\\]+(\\|$)", re.I)
 TASKREG_RX = re.compile(r"\\schedule\\taskcache\\tree\\", re.I)

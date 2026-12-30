@@ -405,11 +405,13 @@ class App(ctk.CTk):
         full = self.win.sysmon_running()
         self.explainer = None
         if full and "model" not in self.missing():
-            self.explainer = Explainer(watcher.find_server(), watcher.find_model(), pick_gpu=bool(self.gpu))
+            self.explainer = Explainer(watcher.find_server(), watcher.find_model(), pick_gpu=bool(self.gpu),
+                                       saved=DATA / "saved")
         tell = self.tell
-        rep = self.rep = watcher.Reporter(DATA / "log.jsonl", self.explainer, self.win.file_check,
+        rep = self.rep = watcher.Reporter(DATA / "log.jsonl", self.explainer, self.win.check_case,
                                           lambda title, body: tell("popup", title=title, body=body),
-                                          ui=lambda what, **d: tell("report", rep=rep, what=what, data=d))
+                                          ui=lambda what, **d: tell("report", rep=rep, what=what, data=d),
+                                          skip=self.win.is_windows_copy)
 
         def work():
             try:

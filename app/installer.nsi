@@ -7,7 +7,7 @@ ManifestDPIAware true
 
 !define NAME "SysLens AI"
 !define OLDNAME "detect_ai"  ; name until version 0.1.0
-!define VERSION "0.3.0"
+!define VERSION "0.5.0"
 !define UNROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 !define UNKEY "${UNROOT}\${NAME}"
 

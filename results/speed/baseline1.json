@@ -1,0 +1,122 @@
+{
+ "name": "baseline1",
+ "machine": {
+  "system": "Windows-10-10.0.26200-SP0",
+  "logical_cores": 8,
+  "ram_gb": 15.7,
+  "cpu": "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz",
+  "cores": 4,
+  "plugged_in": true
+ },
+ "threads": null,
+ "summary": {
+  "median_total_s": 19.270000000000003,
+  "load_s": 3.4,
+  "read_share": 0.753,
+  "write_share": 0.247,
+  "read_tokens_per_s": 57.0,
+  "write_tokens_per_s": 11.3
+ },
+ "cases": [
+  {
+   "id": "case-0116",
+   "total_s": 26.52,
+   "read_s": 21.75,
+   "write_s": 4.77,
+   "read_tokens": 1273,
+   "reused_tokens": 0,
+   "written_tokens": 56,
+   "answer": "{\"reason\": \"The change involves creating a Windows service named 'aswVmm' (Avast Virtual Memory Monitor) using the official Avast setup executable running as SYSTEM, which is consistent with legitimate antivirus software installation or repair operations.\", \"verdict\": \"normal\"}"
+  },
+  {
+   "id": "case-0280",
+   "total_s": 19.35,
+   "read_s": 13.63,
+   "write_s": 5.7,
+   "read_tokens": 786,
+   "reused_tokens": 0,
+   "written_tokens": 64,
+   "answer": "{\"reason\": \"The entry name 'maliciousservice' and the executable path 'C:\\\\\\\\metS.exe' are highly indicative of malware persistence, and the service was created via a remote command executed by a user process rather than a trusted system component.\", \"verdict\": \"suspicious\"}"
+  },
+  {
+   "id": "case-0071",
+   "total_s": 28.06,
+   "read_s": 21.67,
+   "write_s": 6.39,
+   "read_tokens": 1155,
+   "reused_tokens": 0,
+   "written_tokens": 66,
+   "answer": "{\"reason\": \"The change is suspicious because the service was created by a process located in the Windows Temp directory with a generic name (VpnInstaller.exe) and a random ID, rather than the expected installation directory for Avira products, and it was executed with SYSTEM privileges.\", \"verdict\": \"suspicious\"}"
+  },
+  {
+   "id": "case-0288",
+   "total_s": 25.46,
+   "read_s": 20.37,
+   "write_s": 5.08,
+   "read_tokens": 1062,
+   "reused_tokens": 0,
+   "written_tokens": 58,
+   "answer": "{\"reason\": \"The change is suspicious because an unknown executable named 'target.exe' located in the temporary directory is modifying Run keys for multiple user profiles, including the default user, which is inconsistent with the legitimate Google Drive File Stream application.\", \"verdict\": \"suspicious\"}"
+  },
+  {
+   "id": "case-0385",
+   "total_s": 13.4,
+   "read_s": 8.57,
+   "write_s": 4.8,
+   "read_tokens": 492,
+   "reused_tokens": 0,
+   "written_tokens": 39,
+   "answer": "{\"reason\": \"The change was made by the legitimate Opera browser process itself to launch the browser, which is consistent with normal user behavior for installed software.\", \"verdict\": \"normal\"}"
+  },
+  {
+   "id": "case-0279",
+   "total_s": 20.79,
+   "read_s": 13.47,
+   "write_s": 7.31,
+   "read_tokens": 655,
+   "reused_tokens": 0,
+   "written_tokens": 83,
+   "answer": "{\"reason\": \"The change involves a service named 'avgbuniv' (likely Avast) being installed from a temporary executable in the Windows Temp directory, which is a common location for malware to hide. The process running as a standard user (<user>) is executing a silent installation command from a temp file, which is suspicious behavior for legitimate software installation.\", \"verdict\": \"suspicious\"}"
+  },
+  {
+   "id": "case-0202",
+   "total_s": 19.19,
+   "read_s": 15.79,
+   "write_s": 3.39,
+   "read_tokens": 974,
+   "reused_tokens": 0,
+   "written_tokens": 41,
+   "answer": "{\"reason\": \"The change creates the official Bonjour service using the Windows Installer (msiexec.exe) with standard parameters, which is consistent with legitimate software installation.\", \"verdict\": \"normal\"}"
+  },
+  {
+   "id": "case-0161",
+   "total_s": 13.62,
+   "read_s": 9.49,
+   "write_s": 4.12,
+   "read_tokens": 592,
+   "reused_tokens": 0,
+   "written_tokens": 52,
+   "answer": "{\"reason\": \"The change is suspicious because a scheduled task named 'AtomicTask' was created via PowerShell to execute 'calc.exe' at logon, which is an unusual persistence mechanism for a calculator application.\", \"verdict\": \"suspicious\"}"
+  },
+  {
+   "id": "case-0293",
+   "total_s": 14.69,
+   "read_s": 10.79,
+   "write_s": 3.88,
+   "read_tokens": 672,
+   "reused_tokens": 0,
+   "written_tokens": 49,
+   "answer": "{\"reason\": \"The change was created by a temporary file (is-G92JK.tmp) running with SYSTEM privileges, which is inconsistent with normal user-installed software or standard Windows components.\", \"verdict\": \"suspicious\"}"
+  },
+  {
+   "id": "case-0099",
+   "total_s": 17.89,
+   "read_s": 14.11,
+   "write_s": 3.77,
+   "read_tokens": 862,
+   "reused_tokens": 0,
+   "written_tokens": 46,
+   "answer": "{\"reason\": \"The change involves the creation of a scheduled task for 'Windows Defender Scheduled Scan' by the legitimate svchost.exe process, which is consistent with standard Windows Defender functionality.\", \"verdict\": \"normal\"}"
+  }
+ ]
+}

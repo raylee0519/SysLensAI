@@ -7,7 +7,7 @@ import sys
 
 import extract
 
-RAW = os.environ.get("CYLAB_RAW", "/home/claude/cylab/raw")  # folder holding I_Data/ and C_Data/
+RAW = os.environ.get("CYLAB_RAW", "cylab/raw")  # folder holding I_Data/ and C_Data/
 
 
 def cylab_sources(part, wi, nw):

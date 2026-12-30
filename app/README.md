@@ -4,7 +4,7 @@ Reports every change to a Windows autostart entry (Run keys, services, scheduled
 model explain it. Nothing about your PC is sent out.
 
 The alert comes from the recorded facts and appears about 6 seconds after the change. The model's note follows
-later and is only an opinion: in our [evaluation](../results/README.md) it was wrong about roughly one in five
+later and is only an opinion: in our [evaluation](../results/README.md) it was wrong about roughly one in seven
 normal changes, so it never decides whether something is shown.
 
 ## Try it on a recorded log (any system)
@@ -45,7 +45,12 @@ to the exe.
 
 **CPU or GPU.** On a PC with an NVIDIA, Radeon RX/Pro or Intel Arc card with at least 4 GB of memory, SysLens AI
 downloads the Vulkan version of llama.cpp and runs the model on that card while enough of its memory is free. Otherwise it
-uses the CPU: about 23 to 36 seconds per explanation on a laptop with a 2 GB GeForce MX450, too small for the model.
+uses the CPU: 12 seconds per explanation on average on a laptop with an Intel i7-1165G7, plus a few seconds to start the
+model.
+
+**Faster on the CPU.** Most of the time goes into reading the input, so repeated paths are written once, and the model's
+state after reading the fixed instructions is saved in `data\saved` (about 60 MB) and loaded for each change. In a
+[test on 10 cases](../results/speed/compare1.json) this took the mean from 19.9 to 12.0 seconds.
 
 A Sysmon that is already set up is left as it is.
 
@@ -66,3 +71,7 @@ Changes made while the watcher was closed are reported at the next start.
 
 A program that makes many changes gets one notification and one summary. All changes are listed, and the first five are
 explained.
+
+At each sign-in Windows copies some of its services under a new name, such as `AarSvc_5f4b1`. Detect Model called half of
+these suspicious in our public dataset, so a rule handles them: a copy that runs exactly what its original runs is only
+logged. For a service inside `svchost.exe`, the signature check looks at the DLL it loads.

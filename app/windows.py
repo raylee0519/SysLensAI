@@ -1,5 +1,6 @@
 """Everything that needs Windows: live Sysmon events, existing entries, task actions, signatures, toasts."""
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -144,6 +145,65 @@ def snapshot():
     return known
 
 
+# ---------------------------------------------------------------- services
+COPY_RX = re.compile(r"(.+)_[0-9a-f]{4,16}", re.I)
+IS_TEMPLATE, IS_COPY = 0x40, 0x80  # flags in the Type of a service
+
+
+def service(name):
+    """{"type", "imagepath", "servicedll", "failurecommand"} of a service, or None if it does not exist."""
+    import winreg as wr
+    out = dict.fromkeys(("type", "imagepath", "servicedll", "failurecommand"))
+    path = rf"SYSTEM\CurrentControlSet\Services\{name}"
+    for sub, wanted in (("", ("type", "imagepath", "servicedll", "failurecommand")), (r"\Parameters", ("servicedll",))):
+        try:
+            with wr.OpenKey(wr.HKEY_LOCAL_MACHINE, path + sub) as k:
+                for value in wanted:
+                    try:
+                        out[value] = wr.QueryValueEx(k, value)[0]
+                    except OSError:
+                        pass
+        except OSError:
+            if not sub:
+                return None
+    return out
+
+
+def recorded_service(case):
+    """The same facts from the recorded events, for a service that is already gone."""
+    out = dict.fromkeys(("type", "imagepath", "servicedll", "failurecommand"))
+    for e in (case.get("model_input") or {}).get("events", []):
+        m = re.search(r"\\services\\[^\\]+\\(?:parameters\\)?([^\\]+)$", e.get("TargetObject") or "", re.I)
+        value = m and m.group(1).lower()
+        if e.get("event_id") == 13 and value in out:
+            number = re.fullmatch(r"DWORD \((0x[0-9a-f]+)\)", e.get("Details") or "", re.I)
+            out[value] = int(number.group(1), 16) if number else e.get("Details")
+    return out
+
+
+def same_command(a, b):
+    def plain(x):
+        return " ".join(os.path.expandvars(str(x or "")).lower().split())
+    return plain(a) == plain(b)
+
+
+def is_windows_copy(case):
+    """True for the copy of a service that Windows makes for each sign-in (AarSvc -> AarSvc_5f4b1).
+
+    The name only finds the original. The copy must run exactly what the original runs."""
+    m = COPY_RX.fullmatch(case["item"]) if case["mechanism"] == "service" else None
+    original = service(m.group(1)) if m else None
+    if not original or not isinstance(original["type"], int) or original["type"] & (IS_TEMPLATE | IS_COPY) != IS_TEMPLATE:
+        return False
+    if case["case_type"] == "remove":
+        return any(original[x] and same_command(case["runs"], original[x]) for x in ("imagepath", "servicedll"))
+    copy = service(case["item"]) or recorded_service(case)
+    return (isinstance(copy["type"], int) and bool(copy["type"] & IS_COPY)
+            and bool(copy["imagepath"]) and same_command(copy["imagepath"], original["imagepath"])
+            and (not copy["servicedll"] or same_command(copy["servicedll"], original["servicedll"]))
+            and (not copy["failurecommand"] or same_command(copy["failurecommand"], original["failurecommand"])))
+
+
 _task_cache = {}  # path -> (modified time, size, command): only changed definitions are read again
 
 
@@ -226,6 +286,20 @@ def file_check(command):
             text += " (a Windows tool that runs other code, so look at its arguments)"
         return text
     return "not signed" if o["status"] == "NotSigned" else f"signature problem: {o['status']}"
+
+
+def check_case(case):
+    """Signature of what the entry really starts: for a service inside svchost.exe, that is its DLL."""
+    runs = case["runs"]
+    if case["mechanism"] == "service" and runs and ntpath.basename(program_path(runs) or "").lower() == "svchost.exe":
+        m = COPY_RX.fullmatch(case["item"])
+        names = [case["item"]] + ([m.group(1)] if m else [])  # a copy may use the DLL of its original
+        dll = next((s["servicedll"] for s in map(service, names) if s and s["servicedll"]), None)
+        if not dll:
+            return "the DLL that svchost.exe loads for this service was not found"
+        result = file_check(dll)
+        return result and f"{result} ({ntpath.basename(program_path(dll))}, loaded by svchost.exe)"
+    return file_check(runs)
 
 
 # ---------------------------------------------------------------- notification

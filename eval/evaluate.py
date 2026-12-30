@@ -8,6 +8,7 @@ report: reads all runs, applies the selection rule and ranks the models
   python eval/evaluate.py run --model ... --data dataset --drop related_process    # context ablation
   python eval/evaluate.py run --model ... --data dataset --ngl 0                   # CPU only
   python eval/evaluate.py run --model ... --data dataset --short                    # repeated paths written once
+  python eval/evaluate.py run --model ... --data dataset --saved                    # --short, instructions read once and saved
   python eval/evaluate.py report
 
 Model input = the line of inputs.jsonl without "id" (and without --drop fields).
@@ -28,13 +29,15 @@ import socket
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "dataset" / "scripts"))
+sys.path[:0] = [str(ROOT / "dataset" / "scripts"), str(ROOT / "app")]
+from explain import Explainer  # noqa: E402
 from shorten import shorten, shorten_prompt  # noqa: E402
 
 RESULTS = ROOT / "results"
@@ -58,6 +61,8 @@ class Server:
                     # as model memory; each case is independent, so switch that off
                     "--cache-ram", "0", "--ctx-checkpoints", "0",
                     "-lv", "4"]  # level 4 prints the buffer sizes read in __exit__
+        if a.saved:
+            self.cmd += ["--slot-save-path", a.saved_dir.name]
         self.url = f"http://127.0.0.1:{self.port}"
 
     def __enter__(self):
@@ -168,7 +173,7 @@ def ask(server, system, user, a, extra):
     import requests
     msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]
     body = {"messages": msgs, "temperature": 0, "seed": 0, "max_tokens": a.max_tokens,
-            "cache_prompt": False, **extra}  # no reuse between cases: same work and timing for every case
+            "cache_prompt": a.saved, **extra}  # no reuse between cases: same work and timing for every case
     tries, total_tokens, t0 = [], 0, time.time()
     for attempt in range(2):  # one retry with a reminder, as the program will do
         r = requests.post(server.url + "/v1/chat/completions", json=body, timeout=600).json()
@@ -254,27 +259,39 @@ def cmd_run(a):
         system, user_tmpl = load_prompt(ROOT / ms["prompt"])
     else:
         sys.exit(f"no prompt set for {model.name} in eval/models.json")
+    a.short = a.short or a.saved
     if a.short:
         user_tmpl = shorten_prompt(user_tmpl)
     extra = {"chat_template_kwargs": ms["chat_template_kwargs"]} if ms.get("chat_template_kwargs") else {}
     if a.max_tokens is None:
         a.max_tokens = ms.get("max_tokens", 512)
     tag = f"{model.stem}__{data_dir.name}" + (f"__no-{'-'.join(a.drop)}" if a.drop else "") + \
-          ("__short" if a.short else "") + ("" if a.ngl > 0 else "__cpu")
+          ("__saved" if a.saved else "__short" if a.short else "") + ("" if a.ngl > 0 else "__cpu")
     a.out_dir = (RESULTS / "test_20" if a.limit else RESULTS) / tag  # --limit runs never mix with full runs
     a.out_dir.mkdir(parents=True, exist_ok=True)
     ids = sorted(inputs)[: a.limit] if a.limit else sorted(inputs)
 
     preds = []
+    if a.saved:
+        a.saved_dir = tempfile.TemporaryDirectory()
     with Server(a) as srv:
+        if a.saved:  # the program's own code, so that is what gets tested
+            program = Explainer(srv.cmd[0], a.model, gpu=a.ngl > 0, saved=a.saved_dir.name)
+            program.url = srv.url
+            if program.template != user_tmpl:
+                sys.exit("--saved works only with the prompt of the program")
         for i, cid in enumerate(ids, 1):
             inp = {k: v for k, v in inputs[cid].items() if k not in ("id", "_set") and k not in a.drop}
             if a.short:
                 inp = shorten(inp)
             change = edr_log_line(inp) if a.edr else json.dumps(inp, ensure_ascii=False)
             user = user_tmpl.replace("{change}", change)
+            if a.saved:
+                program.load_instructions({"model_input": inp})
             parsed, tries, toks, secs = ask(srv, system, user, a, extra)
             tm = tries[-1]["timings"]
+            if a.saved and not tries[0]["timings"].get("cache_n"):
+                sys.exit(f"{cid}: the saved instructions were not used")
             preds.append({"id": cid, "set": inputs[cid]["_set"],
                           "verdict": parsed["verdict"] if parsed else "unsure",
                           "reason": (parsed or {}).get("reason", ""), "json_ok": parsed is not None,
@@ -288,7 +305,7 @@ def cmd_run(a):
             fh.write(json.dumps(p, ensure_ascii=False) + "\n")
     metrics = score(preds, answers, inputs)
     metrics.update({
-        "model": model.name, "data": data_dir.name, "settings": ms, "max_tokens": a.max_tokens, "dropped": a.drop, "short": a.short, "ngl": a.ngl, "ctx": a.ctx,
+        "model": model.name, "data": data_dir.name, "settings": ms, "max_tokens": a.max_tokens, "dropped": a.drop, "short": a.short, "saved": a.saved, "ngl": a.ngl, "ctx": a.ctx,
         "peak_rss_gb": round(srv.peak_rss / 1e9, 2), "llama_buffers_mb": srv.buffers_mb,
         "load_s": round(srv.load_s, 1),
         "prompt_sha256": hashlib.sha256((system + user_tmpl).encode()).hexdigest()[:12],
@@ -349,6 +366,7 @@ def main():
     r.add_argument("--data", default="dataset", help="dataset (main) or testset_cylab")
     r.add_argument("--drop", nargs="*", default=[], help="input fields to remove, e.g. related_process")
     r.add_argument("--short", action="store_true", help="shorter input, see dataset/scripts/shorten.py")
+    r.add_argument("--saved", action="store_true", help="--short, and continue from the saved state after the instructions")
     r.add_argument("--ngl", type=int, default=99, help="layers on GPU; 0 = CPU only")
     r.add_argument("--ctx", type=int, default=4096)
     r.add_argument("--max-tokens", type=int, default=None, help="default: models.json, else 512")

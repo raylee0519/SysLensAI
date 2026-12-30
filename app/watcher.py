@@ -40,9 +40,10 @@ def clean_lines(s):
 
 
 class Reporter:
-    def __init__(self, log_path, explainer=None, inspect=None, toast=None, ui=None):
+    def __init__(self, log_path, explainer=None, inspect=None, toast=None, ui=None, skip=None):
         self.ui = ui or (lambda kind, **data: None)  # tells a window what happened
         self.log_path, self.explainer, self.inspect, self.toast = log_path, explainer, inspect, toast
+        self.skip = skip  # says which changes are routine work of Windows: logged, not shown
         self.lock, self.jobs, self.groups, self.count = threading.Lock(), queue.Queue(), {}, 0
         self.stopping = False
         log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,10 +59,13 @@ class Reporter:
             print("\n".join(clean(x) for x in lines), flush=True)
 
     def on_case(self, case):
+        if self.skip and self.skip(case):
+            self.log({"type": "skipped", "item": case["item"], "case_type": case["case_type"], "time": case["time"]})
+            return
         self.count += 1
         n, now = self.count, ts(case["time"])
         if self.inspect and case["case_type"] != "remove":
-            case["file_check"] = self.inspect(case["runs"])
+            case["file_check"] = self.inspect(case)
         title = f"{ACTIONS[case['case_type']]} {NAMES[case['mechanism']]}: {case['item']}"
         basic = "model_input" not in case
         lines = [f"[{n}] {case['time'][:19]} UTC  {title}",
@@ -73,7 +77,7 @@ class Reporter:
         if case.get("file_check"):
             lines.append(f"     Signature: {case['file_check']}")
         self.say(*lines)
-        key = case["made_by"] or case["item"]
+        key = case["made_by"] or (case["item"] if basic else "Windows")
         g = self.groups.get(key)
         if g is None or now - g["start"] > GROUP_S:
             g = self.groups[key] = {"start": now, "n": 0, "told": 1}
@@ -266,13 +270,13 @@ def main():
         if missing:
             print("Detect Model is off.", *missing, sep="\n  ")
         else:
-            explainer = Explainer(a.llama_server, a.model, a.idle, a.threads, a.gpu)
+            explainer = Explainer(a.llama_server, a.model, a.idle, a.threads, a.gpu, saved=DATA / "saved")
     if a.replay:
         if not Path(a.replay).is_file():
             sys.exit(f"File not found: {a.replay}")
         rep = Reporter(DATA / "replay_log.jsonl", explainer)
     else:
-        rep = Reporter(DATA / "log.jsonl", explainer, win.file_check, win.toast)
+        rep = Reporter(DATA / "log.jsonl", explainer, win.check_case, win.toast, skip=win.is_windows_copy)
     done = False
     try:
         if a.replay:

@@ -1,4 +1,5 @@
 """Local model that explains a case. Loaded when needed, unloaded after an idle period."""
+import hashlib
 import json
 import re
 import socket
@@ -7,8 +8,12 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from paths import RESOURCES, reason
+
+sys.path.insert(0, str(RESOURCES / "dataset" / "scripts"))
+from shorten import shorten, shorten_prompt  # noqa: E402
 
 PROMPT = RESOURCES / "eval" / "prompts" / "qwen3.5.txt"
 VERDICTS = ("normal", "suspicious", "unsure")
@@ -19,13 +24,17 @@ FACTS = {"runs": "the command this entry starts",
 
 
 class Explainer:
-    def __init__(self, server, model, idle_s=120, threads=None, gpu=False, pick_gpu=False):
+    def __init__(self, server, model, idle_s=120, threads=None, gpu=False, pick_gpu=False, saved=None):
         self.server, self.model, self.idle_s = str(server), str(model), idle_s
         self.args = (["-t", str(threads)] if threads else [])
+        self.saved = Path(saved) if saved else None  # folder for the model's state after reading the instructions
+        if self.saved:
+            self.saved.mkdir(parents=True, exist_ok=True)
+            self.args += ["--slot-save-path", str(self.saved)]
         self.gpu = ["-ngl", "99"] if gpu else None  # server options for the GPU; None: use the CPU
         self.why_cpu = ""  # shown to the user when a GPU was expected
         self.pick_gpu = pick_gpu  # look for a suitable GPU at the first start
-        self.template = PROMPT.read_text(encoding="utf-8").split("### USER\n")[1].strip()
+        self.template = shorten_prompt(PROMPT.read_text(encoding="utf-8").split("### USER\n")[1].strip())
         self.proc, self.last_used, self.load_s = None, 0.0, 0.0
 
     def find_gpu(self):
@@ -104,19 +113,61 @@ class Explainer:
         if self.proc and time.time() - self.last_used > self.idle_s:
             self.stop()
 
-    def prompt(self, case):
+    def post(self, path, body):
+        req = urllib.request.Request(self.url + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return json.load(r)
+
+    def load_instructions(self, case):
+        """Continue from the saved state after the instructions, which are the same for every case.
+
+        The state must end exactly there: Qwen3.5 cannot go back to an earlier point of what it has read."""
+        text = self.instructions(case)
+        files = [Path(p).stat() for p in (self.server, self.model)]
+        key = repr((text, [(f.st_size, int(f.st_mtime)) for f in files], self.gpu))
+        name = f"instructions-{hashlib.sha256(key.encode()).hexdigest()[:16]}.bin"
+        if (self.saved / name).is_file():
+            try:
+                return self.post("/slots/0?action=restore", {"filename": name})
+            except urllib.error.HTTPError:
+                pass  # damaged file: make it again
+        full = self.post("/apply-template", {"messages": [{"role": "user", "content": text + "{"}],
+                                             "chat_template_kwargs": {"enable_thinking": False}})["prompt"]
+        start = full[:full.index(text) + len(text)]
+        tokens = self.post("/tokenize", {"content": start, "parse_special": True})["tokens"]
+        self.post("/slots/0?action=erase", {})
+        self.post("/completion", {"prompt": tokens, "n_predict": 0})
+        done = self.post("/slots/0?action=save", {"filename": name})
+        for old in sorted(self.saved.glob("instructions-*.bin"), key=lambda f: f.stat().st_mtime)[:-4]:
+            old.unlink()  # from an earlier model or prompt; about 60 MB each
+        return done
+
+    def instructions(self, case):
+        """The part of the prompt before the change."""
+        return self.with_facts(case)[0].split("{change}")[0]
+
+    def with_facts(self, case):
         facts = {k: case[k] for k in FACTS if case.get("file_check") and case.get(k)}
         text = self.template
         if facts:
             lines = "".join(f"\n- {k}: {FACTS[k]}" for k in facts)
             text = re.sub(r"(- related_process:[^\n]*)", lambda m: m.group(1) + lines, text, count=1)
-        return text.replace("{change}", json.dumps({**case["model_input"], **facts}, ensure_ascii=False))
+        return text, facts
+
+    def prompt(self, case):
+        text, facts = self.with_facts(case)
+        return text.replace("{change}", json.dumps({**shorten(case["model_input"]), **facts}, ensure_ascii=False))
 
     def explain(self, case):
         """Return {"verdict", "reason", "seconds"}; raises RuntimeError if the model gives no valid answer."""
         self.start()
         t0 = time.time()
         msgs = [{"role": "user", "content": self.prompt(case)}]
+        if self.saved:
+            try:
+                self.load_instructions(case)
+            except (OSError, ValueError, KeyError):
+                pass  # the model then reads the instructions again, which only takes longer
         try:
             for _ in range(2):  # one retry, as in the evaluation
                 body = {"messages": msgs, "temperature": 0, "seed": 0, "max_tokens": 512,
