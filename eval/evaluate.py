@@ -7,6 +7,7 @@ report: reads all runs, applies the selection rule and ranks the models
   python eval/evaluate.py run --model models/qwen3.5-0.8b-Q8_0.gguf --data testset_cylab
   python eval/evaluate.py run --model ... --data dataset --drop related_process    # context ablation
   python eval/evaluate.py run --model ... --data dataset --ngl 0                   # CPU only
+  python eval/evaluate.py run --model ... --data dataset --short                    # repeated paths written once
   python eval/evaluate.py report
 
 Model input = the line of inputs.jsonl without "id" (and without --drop fields).
@@ -33,6 +34,9 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "dataset" / "scripts"))
+from shorten import shorten, shorten_prompt  # noqa: E402
+
 RESULTS = ROOT / "results"
 MODELS_CFG = Path(__file__).resolve().parent / "models.json"
 VERDICTS = {"normal", "suspicious", "unsure"}
@@ -250,11 +254,13 @@ def cmd_run(a):
         system, user_tmpl = load_prompt(ROOT / ms["prompt"])
     else:
         sys.exit(f"no prompt set for {model.name} in eval/models.json")
+    if a.short:
+        user_tmpl = shorten_prompt(user_tmpl)
     extra = {"chat_template_kwargs": ms["chat_template_kwargs"]} if ms.get("chat_template_kwargs") else {}
     if a.max_tokens is None:
         a.max_tokens = ms.get("max_tokens", 512)
     tag = f"{model.stem}__{data_dir.name}" + (f"__no-{'-'.join(a.drop)}" if a.drop else "") + \
-          ("" if a.ngl > 0 else "__cpu")
+          ("__short" if a.short else "") + ("" if a.ngl > 0 else "__cpu")
     a.out_dir = (RESULTS / "test_20" if a.limit else RESULTS) / tag  # --limit runs never mix with full runs
     a.out_dir.mkdir(parents=True, exist_ok=True)
     ids = sorted(inputs)[: a.limit] if a.limit else sorted(inputs)
@@ -263,6 +269,8 @@ def cmd_run(a):
     with Server(a) as srv:
         for i, cid in enumerate(ids, 1):
             inp = {k: v for k, v in inputs[cid].items() if k not in ("id", "_set") and k not in a.drop}
+            if a.short:
+                inp = shorten(inp)
             change = edr_log_line(inp) if a.edr else json.dumps(inp, ensure_ascii=False)
             user = user_tmpl.replace("{change}", change)
             parsed, tries, toks, secs = ask(srv, system, user, a, extra)
@@ -280,7 +288,7 @@ def cmd_run(a):
             fh.write(json.dumps(p, ensure_ascii=False) + "\n")
     metrics = score(preds, answers, inputs)
     metrics.update({
-        "model": model.name, "data": data_dir.name, "settings": ms, "max_tokens": a.max_tokens, "dropped": a.drop, "ngl": a.ngl, "ctx": a.ctx,
+        "model": model.name, "data": data_dir.name, "settings": ms, "max_tokens": a.max_tokens, "dropped": a.drop, "short": a.short, "ngl": a.ngl, "ctx": a.ctx,
         "peak_rss_gb": round(srv.peak_rss / 1e9, 2), "llama_buffers_mb": srv.buffers_mb,
         "load_s": round(srv.load_s, 1),
         "prompt_sha256": hashlib.sha256((system + user_tmpl).encode()).hexdigest()[:12],
@@ -300,7 +308,8 @@ def mem_gb(m):
 
 def cmd_report(a):
     runs = [json.loads(p.read_text()) for p in sorted(RESULTS.glob("*/metrics.json"))]
-    runs = [r for r in runs if not r.get("partial") and not r["dropped"] and r["ngl"] > 0]
+    runs = [r for r in runs if not r.get("partial") and not r["dropped"] and not r.get("short")
+            and r["ngl"] > 0]
     by_model = {}
     for r in runs:
         by_model.setdefault(r["model"], {})[r["data"]] = r
@@ -339,6 +348,7 @@ def main():
     r.add_argument("--model", required=True)
     r.add_argument("--data", default="dataset", help="dataset (main) or testset_cylab")
     r.add_argument("--drop", nargs="*", default=[], help="input fields to remove, e.g. related_process")
+    r.add_argument("--short", action="store_true", help="shorter input, see dataset/scripts/shorten.py")
     r.add_argument("--ngl", type=int, default=99, help="layers on GPU; 0 = CPU only")
     r.add_argument("--ctx", type=int, default=4096)
     r.add_argument("--max-tokens", type=int, default=None, help="default: models.json, else 512")

@@ -34,6 +34,17 @@ Measured on an Apple M5 Pro with llama.cpp.
 2. **The effect of 4-bit quantization depends on the model.** Qwen3.5-4B was almost unchanged at Q4, while
    the false positives of Qwen3.5-2B tripled.
 
+## Shorter input
+
+Sysmon writes one event per changed value, so the same program and registry path were repeated many times in the model
+input. [`shorten.py`](dataset/scripts/shorten.py) writes each path once, which makes the input about 40% shorter. Same
+model (Qwen3.5-4B Q4) and same cases:
+
+| Input | False positives ↓ | Detected ↑ |
+|---|---:|---:|
+| Original | 21.3% (158/742) | 83.7% (123/147) |
+| Shorter | **14.8%** (110/742) | 83.0% (122/147) |
+
 Full results, setup and limitations: [results/README.md](results/README.md)
 
 ## Repository
@@ -52,5 +63,5 @@ Full results, setup and limitations: [results/README.md](results/README.md)
 pip install -U huggingface_hub requests psutil
 python eval/download_models.py                               # weights from Hugging Face
 python eval/quantize_models.py --llama-cpp ~/llama.cpp       # needs a llama.cpp build
-python eval/evaluate.py run --model models/qwen3.5-4b-Q4_K_M.gguf --data dataset
+python eval/evaluate.py run --model models/qwen3.5-4b-Q4_K_M.gguf --data dataset   # add --short for the shorter input
 ```

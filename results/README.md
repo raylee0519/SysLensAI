@@ -70,6 +70,21 @@ from about 12% to 38% false positives (both datasets together). MiST-8B got slig
 folder. The smallest model also makes up facts, such as calling a known antivirus a malware tool. EDR-AI gave the
 same generic sentence as its reason in 60% of its answers.
 
+## Shorter input
+
+Qwen3.5-4B Q4 again on the same cases, with every repeated path written once (`--short`, folders ending in `__short`).
+Only the event numbers and times are dropped, and the prompt line that describes the events changes with the format.
+Original → shorter:
+
+| Dataset | False positives | Detected | Disguised | Time (s) |
+|---|---:|---:|---:|---:|
+| Public | 25.4% → 19.3% | 78.1% → 78.1% | 47.8% → 52.2% | 1.3 → 1.0 |
+| CyLab | 17.8% → 11.0% | 85.2% → 84.3% | 55.2% → 62.7% | 1.3 → 1.1 |
+
+Over both datasets, 68 false positives were corrected and 20 new ones appeared. For attacks the change is within
+chance: 5 newly detected and 6 newly missed, 4 of them simulations that start Calculator. We did not test why the false
+positives fell, and the other models were not run with this input.
+
 ## Limitations
 
 - The public dataset has only 32 attacks, so one case is about 3 percentage points.
